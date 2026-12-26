@@ -1251,7 +1251,7 @@ function fanHugStrike() {
    不看冷却——粉丝本体就是带交互的碰撞体，冷却只管冲刺起手。 */
 function fanTouchHug() {
   const f = S.fan;
-  if (S.P.hugged > 0 || S.P.goldBoost > 0) return false;
+  if (S.P.hugged > 0 || S.P.goldBoost > 0 || S.P.ultraForm > 0) return false;
   if (PalPhysics.ellipseDist(f.x, f.y, S.P.x, S.P.y, fanHitR(), fanHitR()) > 1) return false;
   return fanHugStrike();
 }
@@ -1809,6 +1809,7 @@ function updateHazards(dt) {
 
         if (S.P.bemularT <= 0 && PalPhysics.ellipseDist(S.P.x, S.P.y, h.rx, h.ry, 30, 30) <= 1) {
           S.P.ultraForm = 3.2; S.P.vy = -1260; S.P.ground = null; S.energy = Math.min(CFG.ENERGY_MAX, S.energy + 1.0);
+          if (S.fan.state === 'hug') releaseFanHug(false);   // 附身一瞬震开后援会
           sfx('spring'); addPopup('初代附身冲天！', S.P.x, S.P.y - 42, '#ff6b6b', 1.3); addBurst(h.rx, h.ry, '#ff6b6b', 20);
           h.active = false; h.respawnT = 2.6;
         } else if (S.P.bemularT <= 0 && S.P.ultraForm <= 0 && S.invuln <= 0 && PalPhysics.ellipseDist(S.P.x, S.P.y, h.bx, h.by, 28, 28) <= 1) {
@@ -2772,11 +2773,13 @@ function airStep(dt) {
   if (Math.abs(t) > 0.12) P.face = Math.sign(t);
 
   const wind = ch.id === 'storm' ? stormWindVal() * 165 : 0;
-  let ay = CFG.G * (P.ultraForm > 0 ? 0.72 : S.saturnGlitter > 0 ? 0.68 : ch.space ? 0.88 : 1.0);
+  const ultra = P.ultraForm > 0;
+  let ay = CFG.G * (ultra ? 0.72 : S.saturnGlitter > 0 ? 0.68 : ch.space ? 0.88 : 1.0);
   if (P.bemularT > 0) ay = 180;
   const tSt = tempState();
-  if (canCtrl && held() && S.energy > 0) {
-    if (tSt === 'overheat') {
+  // 初代附身：飞行不耗油、过热也不熄火，可以一直飞
+  if (canCtrl && held() && (S.energy > 0 || ultra)) {
+    if (tSt === 'overheat' && !ultra) {
       // 🌋过热暂时禁止喷射，按下只从双脚喷口噗呲冒灰白浓烟！
       if (P.steamCD <= 0) {
         P.steamCD = 0.45; sfx('steam');
@@ -2794,10 +2797,12 @@ function airStep(dt) {
       const isDoodle = ch.id === 'doodle';
       const thrustMult = (tSt === 'hot' ? 1.28 : 1.0) * (isDoodle ? 0.68 : 1.0);
       ay -= CFG.THRUST * thrustMult;
-      S.energy = Math.max(0, S.energy - (isDoodle ? 0.95 : CFG.BURN_RATE) * dt);
-      S.airBurned = true;
-      S.palBurningNow = true;
-      addTemp((isDoodle ? 15 : 34) * dt);
+      if (!ultra) {
+        S.energy = Math.max(0, S.energy - (isDoodle ? 0.95 : CFG.BURN_RATE) * dt);
+        S.airBurned = true;
+        S.palBurningNow = true;
+        addTemp((isDoodle ? 15 : 34) * dt);
+      }
       // 双脚喷口层次火焰粒子：亮白炽核 + 烈焰火花 + 尾迹淡烟
       const hot = tSt === 'hot';
       for (const bx of [-7, 7]) {
